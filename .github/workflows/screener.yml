@@ -39,6 +39,7 @@ jobs:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
           GOOGLE_SHEET_NAME: hilegamilega
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
         run: |
           TF="${{ github.event.inputs.timeframe || '1h' }}"
           UNIV="${{ github.event.inputs.universe || 'NIFTY50' }}"
