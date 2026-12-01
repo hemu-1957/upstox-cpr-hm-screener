@@ -1,0 +1,47 @@
+name: Upstox CPR + Hilega Milega Screener
+
+on:
+  schedule:
+    # Every 15 minutes from 03:45 to 10:00 UTC (09:15 to 15:30 IST), Mon-Fri
+    - cron: "*/15 3-9 * * 1-5"
+    - cron: "0 10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      timeframe:
+        description: "Timeframe (5m, 15m, 30m, 1h, 1d)"
+        required: false
+        default: "1h"
+      universe:
+        description: "Universe (NIFTY50 or NIFTY200)"
+        required: false
+        default: "NIFTY50"
+
+permissions:
+  contents: read
+
+jobs:
+  run-screener:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run CPR + Hilega Milega scan
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_NAME: hilegamilega
+        run: |
+          TF="${{ github.event.inputs.timeframe || '1h' }}"
+          UNIV="${{ github.event.inputs.universe || 'NIFTY50' }}"
+          python main_screener.py --once "$TF" "$UNIV"
+Displaying screener.yml.
