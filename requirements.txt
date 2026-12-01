@@ -4,4 +4,3 @@ numpy>=1.24.0
 plyer>=2.1.0
 gspread>=6.0.0
 google-auth>=2.25.0
-Displaying requirements.txt.
