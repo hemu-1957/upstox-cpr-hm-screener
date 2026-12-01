@@ -89,4 +89,3 @@ def apply_hilega_milega(df):
     df["EMA3_RSI"] = df["RSI9"].ewm(span=3, adjust=False).mean()
     df["WMA21_RSI"] = calculate_wma(df["RSI9"], 21)
     return df
-Displaying upstox_indicators.py.
