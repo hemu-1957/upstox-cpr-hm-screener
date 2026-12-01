@@ -96,7 +96,6 @@ def load_upstox_instruments(universe="NIFTY50"):
             if sym in target_symbols:
                 watchlist[sym] = item["instrument_key"]
 
-    print(f"Loaded {len(watchlist)} instruments for {universe.upper()}.
-")
+    print(f"Loaded {len(watchlist)} instruments for {universe.upper()}.\n")
     return dict(sorted(watchlist.items()))
 Displaying config_and_instruments.py.
