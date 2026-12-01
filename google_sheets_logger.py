@@ -37,7 +37,7 @@ def _load_credentials():
 
 
 def get_worksheet():
-    """Authenticates and returns the target Google Sheet worksheet."""
+    """Authenticates, ensures headers exist in Row 1, and returns the worksheet."""
     creds = _load_credentials()
     if creds is None:
         return None
@@ -52,11 +52,15 @@ def get_worksheet():
 
     sheet = spreadsheet.sheet1
     existing = sheet.get_all_values()
+
     if not existing:
+        # Sheet is completely empty: add headers in Row 1
         sheet.append_row(HEADERS, value_input_option="USER_ENTERED")
+    elif existing[0] != HEADERS:
+        # Data exists in Row 1 without headers: insert headers at Row 1 without deleting data
+        sheet.insert_row(HEADERS, index=1, value_input_option="USER_ENTERED")
 
     return sheet
-
 
 def log_results_to_sheet(res_df, timestamp_str):
     """Appends matched screener rows to Google Sheet 'hilegamilega'."""
