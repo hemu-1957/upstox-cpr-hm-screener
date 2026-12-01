@@ -81,4 +81,4 @@ def log_results_to_sheet(res_df, timestamp_str):
         print(f"[Google Sheets] Logged {len(rows_to_append)} row(s) to '{GOOGLE_SHEET_NAME}'.")
     except Exception as e:
         print(f"[Google Sheets] Failed to write rows: {e}")
-Displaying google_sheets_logger.py.
+
