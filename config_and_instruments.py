@@ -9,7 +9,7 @@ import requests
 # USER SETTINGS
 # ==========================================
 ACCESS_TOKEN = os.getenv("UPSTOX_ACCESS_TOKEN")
-GOOGLE_SHEET_NAME = os.getenv("GOOGLE_SHEET_NAME", "hilegamilega")
+GOOGLE_SHEET_NAME = os.getenv("GOOGLE_SHEET_NAME", "HilegaMilegaIntra")
 GOOGLE_CREDS_FILE = os.getenv("GOOGLE_CREDS_FILE", "service_account.json")
 GCP_SERVICE_ACCOUNT_JSON = os.getenv("GCP_SERVICE_ACCOUNT_JSON")
 
