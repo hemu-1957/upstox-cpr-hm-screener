@@ -1,5 +1,6 @@
 import json
 import os
+import traceback
 import gspread
 from google.oauth2.service_account import Credentials
 from config_and_instruments import (
@@ -42,8 +43,14 @@ def get_worksheet():
         return None
 
     client = gspread.authorize(creds)
-    sheet = client.open(GOOGLE_SHEET_NAME).sheet1
+    sheet_id = os.getenv("GOOGLE_SHEET_ID", "").strip()
 
+    if sheet_id:
+        spreadsheet = client.open_by_key(sheet_id)
+    else:
+        spreadsheet = client.open(GOOGLE_SHEET_NAME)
+
+    sheet = spreadsheet.sheet1
     existing = sheet.get_all_values()
     if not existing:
         sheet.append_row(HEADERS, value_input_option="USER_ENTERED")
@@ -80,5 +87,8 @@ def log_results_to_sheet(res_df, timestamp_str):
         sheet.append_rows(rows_to_append, value_input_option="USER_ENTERED")
         print(f"[Google Sheets] Logged {len(rows_to_append)} row(s) to '{GOOGLE_SHEET_NAME}'.")
     except Exception as e:
-        print(f"[Google Sheets] Failed to write rows: {e}")
-
+        print(f"[Google Sheets] Failed to write rows: {type(e).__name__}: {e}")
+        if hasattr(e, "response") and e.response is not None:
+            print(f"[Google Sheets] Response URL: {e.response.url}")
+            print(f"[Google Sheets] Response body: {e.response.text[:300]}")
+        traceback.print_exc()
