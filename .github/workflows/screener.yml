@@ -1,0 +1,15 @@
+on:
+  schedule:
+    - cron: "15-55/5 3 * * 1-5"
+    - cron: "*/5 4-9 * * 1-5"
+    - cron: "0 10 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      timeframe:
+        description: "Timeframes (comma-separated: 5m,10m,15m,30m,1d)"
+        required: false
+        default: "5m,10m,15m,30m,1d"
+      universe:
+        description: "Universe (NIFTY50 or NIFTY200)"
+        required: false
+        default: "NIFTY50"
