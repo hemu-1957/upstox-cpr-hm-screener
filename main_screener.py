@@ -4,12 +4,19 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 import pandas as pd
 
-from config_and_instruments import UPSTOX_ACCESS_TOKEN, load_upstox_instruments
+import os
+import sys
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+import pandas as pd
+
+from config_and_instruments import load_upstox_instruments
 from upstox_indicators import fetch_candles_v3, evaluate_symbol
 from google_sheets_logger import log_results_to_sheet
 
 DEFAULT_TIMEFRAMES = ["5m", "10m", "15m", "30m", "1d"]
-
+UPSTOX_ACCESS_TOKEN = os.getenv("UPSTOX_ACCESS_TOKEN", "").strip()
 
 def run_scan(timeframes: list[str], universe: str):
     if not UPSTOX_ACCESS_TOKEN:
