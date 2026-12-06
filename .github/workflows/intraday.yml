@@ -1,0 +1,28 @@
+name: Intraday Screener
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15,45 4-8 * * 1-5" # 9:45 AM - 2:15 PM IST (Mon-Fri)
+
+jobs:
+  run-intraday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Run screener
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
+          TRADE_MODE: intraday
+          SCREENER_UNIVERSE: FNO
+          MIN_TF_COUNT: "1"
+        run: python main_screener.py
