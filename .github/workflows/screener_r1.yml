@@ -34,4 +34,4 @@ jobs:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
           GOOGLE_SHEET_NAME: hilegamilega
-        run: python main_screener.py
+        run: python main_screener_r1.py
