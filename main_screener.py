@@ -307,4 +307,4 @@ def scan_symbol(symbol: str, key: str, mode_cfg: dict, token: str) -> list[dict]
 
     cpr_source_df = tf_dfs.get("1d")
     if cpr_source_df is None or cpr_source_df.empty:
-        cpr_source_df = fetch_upstox_candles(key, ("
+        cpr_source_df = fetch_upstox_candles(key, ("days", "1", 240), token)
