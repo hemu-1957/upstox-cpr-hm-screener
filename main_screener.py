@@ -308,3 +308,134 @@ def scan_symbol(symbol: str, key: str, mode_cfg: dict, token: str) -> list[dict]
     cpr_source_df = tf_dfs.get("1d")
     if cpr_source_df is None or cpr_source_df.empty:
         cpr_source_df = fetch_upstox_candles(key, ("days", "1", 240), token)
+
+def scan_symbol(symbol: str, key: str, mode_cfg: dict, token: str) -> list[dict]:
+    tf_map = mode_cfg["tf_map"]
+    tf_dfs = {}
+
+    for tf, tf_spec in tf_map.items():
+        df = fetch_upstox_candles(key, tf_spec, token)
+        if tf == "1h" and df.empty and "30m" in tf_dfs and not tf_dfs["30m"].empty:
+            df = resample_candles(tf_dfs["30m"], "60min")
+        elif tf == "1wk" and not df.empty:
+            df = resample_candles(df, "W-MON")
+        elif tf == "1mo" and not df.empty:
+            df = resample_candles(df, "MS")
+        tf_dfs[tf] = df
+        time.sleep(0.06)
+
+    cpr_source_df = tf_dfs.get("1d")
+    if cpr_source_df is None or cpr_source_df.empty:
+        cpr_source_df = fetch_upstox_candles(key, ("days", "1", 240), token)
+
+    cpr = compute_cpr(cpr_source_df, period=mode_cfg["cpr"])
+    if not cpr:
+        return []
+
+    hits_by_tf = {}
+    for tf in tf_map:
+        res = evaluate_timeframe(tf_dfs.get(tf), cpr)
+        if res:
+            hits_by_tf[tf] = res
+
+    if not hits_by_tf:
+        return []
+
+    bull_count = sum(1 for v in hits_by_tf.values() if v["direction"] == "BULLISH")
+    bear_count = sum(1 for v in hits_by_tf.values() if v["direction"] == "BEARISH")
+
+    run_ts = datetime.now(IST).strftime("%Y-%m-%d %H:%M:%S")
+    rows = []
+    for tf in tf_map:
+        if tf not in hits_by_tf:
+            continue
+        item = hits_by_tf[tf]
+        tf_count = bull_count if item["direction"] == "BULLISH" else bear_count
+        rows.append(
+            {
+                "Timestamp (IST)": run_ts,
+                "Symbol": symbol,
+                "TF": tf,
+                "Close": item["close"],
+                "Signal": item["signal"],
+                "CPR": cpr["label"],
+                "TC": cpr["tc"],
+                "BC": cpr["bc"],
+                "RSI9": item["rsi9"],
+                "EMA3": item["ema3"],
+                "WMA21": item["wma21"],
+                "Mandate": item["mandate"],
+                "TF COUNT": tf_count,
+            }
+        )
+    return rows
+
+
+def get_or_create_tab(spreadsheet, tab_name: str):
+    try:
+        ws = spreadsheet.worksheet(tab_name)
+    except gspread.WorksheetNotFound:
+        ws = spreadsheet.add_worksheet(title=tab_name, rows=1000, cols=max(20, len(SHEET_HEADERS)))
+
+    existing = ws.get_all_values()
+    if len(existing) == 0:
+        ws.append_row(SHEET_HEADERS, value_input_option="USER_ENTERED")
+    return ws
+
+
+def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
+    if not rows:
+        print(f"[Google Sheets] No qualifying signals for tab '{tab_name}'.")
+        return
+
+    creds_raw = os.getenv("GOOGLE_SHEETS_CREDS", "").strip()
+    sheet_name = os.getenv("GOOGLE_SHEET_NAME", "hilegamilega").strip()
+    if not creds_raw or gspread is None or Credentials is None:
+        print("[Google Sheets] Skipped (missing GOOGLE_SHEETS_CREDS or gspread).")
+        return
+
+    creds_dict = json.loads(creds_raw) if creds_raw.startswith("{") else json.load(open(creds_raw))
+    scopes = [
+        "https://www.googleapis.com/auth/spreadsheets",
+        "https://www.googleapis.com/auth/drive",
+    ]
+    creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
+    client = gspread.authorize(creds)
+    spreadsheet = client.open(sheet_name)
+    ws = get_or_create_tab(spreadsheet, tab_name)
+
+    data_rows = [[r[col] for col in SHEET_HEADERS] for r in rows]
+    ws.append_rows(data_rows, value_input_option="USER_ENTERED")
+    print(f"[Google Sheets] Logged {len(data_rows)} row(s) to '{sheet_name}' -> '{tab_name}'.")
+
+
+def main():
+    if not UPSTOX_ACCESS_TOKEN:
+        raise ValueError("UPSTOX_ACCESS_TOKEN is missing.")
+
+    trade_mode = os.getenv("TRADE_MODE", "intraday").strip().lower()
+    if trade_mode not in MODE_CONFIGS:
+        raise ValueError(f"Invalid TRADE_MODE='{trade_mode}'. Valid: {list(MODE_CONFIGS.keys())}")
+
+    mode_cfg = MODE_CONFIGS[trade_mode]
+    universe = os.getenv("SCREENER_UNIVERSE", "NIFTY50")
+    min_tf_filter = int(os.getenv("MIN_TF_COUNT", "1"))
+    watchlist = load_upstox_instruments(universe)
+
+    print(f"Running TRADE_MODE={trade_mode} | Tab={mode_cfg['tab']} | Universe={universe}")
+    all_rows = []
+    for symbol, key in watchlist.items():
+        sym_rows = scan_symbol(symbol, key, mode_cfg, UPSTOX_ACCESS_TOKEN)
+        sym_rows = [r for r in sym_rows if r["TF COUNT"] >= min_tf_filter]
+        all_rows.extend(sym_rows)
+
+    if not all_rows:
+        print("No qualifying signals found.")
+        return
+
+    print(pd.DataFrame(all_rows).to_string(index=False))
+    log_to_google_sheets(all_rows, mode_cfg["tab"])
+
+
+if __name__ == "__main__":
+    main()
