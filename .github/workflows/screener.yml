@@ -1,0 +1,79 @@
+name: Hilega Milega + CPR Screener
+
+on:
+  schedule:
+    # 10:15 AM IST -> 04:45 UTC (Intraday morning window)
+    - cron: "45 4 * * 1-5"
+    # 10:45 AM IST -> 05:15 UTC (Intraday + Options check in 10:00-11:00 AM IST window)
+    - cron: "15 5 * * 1-5"
+    # 03:00 PM IST -> 09:30 UTC (BTST late-session scan before market close)
+    - cron: "30 9 * * 1-5"
+    # 03:45 PM IST -> 10:15 UTC (Swing post-close scan after 03:30 PM IST close)
+    - cron: "15 10 * * 1-5"
+
+  workflow_dispatch:
+    inputs:
+      trade_mode:
+        description: "Mode to run manually"
+        required: true
+        default: "intraday"
+        type: choice
+        options:
+          - intraday
+          - options
+          - btst
+          - swing
+          - positional
+          - longterm
+
+permissions:
+  contents: read
+
+jobs:
+  run-screener:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Map IST cron or manual input to TRADE_MODE
+        id: mode_resolver
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            MODE="${{ inputs.trade_mode }}"
+          else
+            case "${{ github.event.schedule }}" in
+              "30 9 * * 1-5")
+                MODE="btst"
+                ;;
+              "15 10 * * 1-5")
+                MODE="swing"
+                ;;
+              *)
+                MODE="intraday"
+                ;;
+            esac
+          fi
+          echo "trade_mode=$MODE" >> "$GITHUB_OUTPUT"
+          echo "Resolved TRADE_MODE=$MODE"
+
+      - name: Run screener for selected mode
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
+          GOOGLE_SHEET_NAME: hilegamilega
+          SCREENER_UNIVERSE: NIFTY50
+          TRADE_MODE: ${{ steps.mode_resolver.outputs.trade_mode }}
+          MIN_TF_COUNT: "1"
+        run: python main_screener.py
