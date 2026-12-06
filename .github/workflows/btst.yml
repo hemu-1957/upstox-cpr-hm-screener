@@ -1,0 +1,28 @@
+name: BTST Screener
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 9 * * 1-5" # 3:00 PM IST (Mon-Fri)
+
+jobs:
+  run-btst:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - name: Run screener
+        env:
+          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
+          TRADE_MODE: btst
+          SCREENER_UNIVERSE: NIFTY500
+          MIN_TF_COUNT: "1"
+        run: python main_screener.py
