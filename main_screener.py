@@ -383,18 +383,30 @@ def get_or_create_tab(spreadsheet, tab_name: str):
     return ws
 
 
-def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
+def log_to_google_sheets(rows: list[dict], tab_name: str = "Intraday") -> None:
     if not rows:
         print(f"[Google Sheets] No qualifying signals for tab '{tab_name}'.")
         return
 
     creds_raw = os.getenv("GOOGLE_SHEETS_CREDS", "").strip()
     sheet_name = os.getenv("GOOGLE_SHEET_NAME", "hilegamilega").strip()
-    if not creds_raw or gspread is None or Credentials is None:
-        print("[Google Sheets] Skipped (missing GOOGLE_SHEETS_CREDS or gspread).")
+
+    if not creds_raw:
+        print("[Google Sheets] ERROR: GOOGLE_SHEETS_CREDS env var is empty.")
+        return
+    if gspread is None or Credentials is None:
+        print("[Google Sheets] ERROR: Install 'gspread' and 'google-auth' in requirements.txt.")
         return
 
-    creds_dict = json.loads(creds_raw) if creds_raw.startswith("{") else json.load(open(creds_raw))
+    if creds_raw.startswith("{"):
+        creds_dict = json.loads(creds_raw)
+    elif os.path.exists(creds_raw):
+        with open(creds_raw, "r", encoding="utf-8") as f:
+            creds_dict = json.load(f)
+    else:
+        print("[Google Sheets] ERROR: GOOGLE_SHEETS_CREDS is neither valid JSON nor an existing file path.")
+        return
+
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
@@ -402,13 +414,19 @@ def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
     creds = Credentials.from_service_account_info(creds_dict, scopes=scopes)
     client = gspread.authorize(creds)
     spreadsheet = client.open(sheet_name)
-    ws = get_or_create_tab(spreadsheet, tab_name)
+
+    try:
+        ws = spreadsheet.worksheet(tab_name)
+    except gspread.WorksheetNotFound:
+        ws = spreadsheet.add_worksheet(title=tab_name, rows=1000, cols=max(20, len(SHEET_HEADERS)))
+
+    existing = ws.get_all_values()
+    if len(existing) == 0:
+        ws.append_row(SHEET_HEADERS, value_input_option="USER_ENTERED")
 
     data_rows = [[r[col] for col in SHEET_HEADERS] for r in rows]
     ws.append_rows(data_rows, value_input_option="USER_ENTERED")
     print(f"[Google Sheets] Logged {len(data_rows)} row(s) to '{sheet_name}' -> '{tab_name}'.")
-
-
 def main():
     if not UPSTOX_ACCESS_TOKEN:
         raise ValueError("UPSTOX_ACCESS_TOKEN is missing.")
