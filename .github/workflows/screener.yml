@@ -68,11 +68,12 @@ jobs:
           echo "trade_mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "Resolved TRADE_MODE=$MODE"
 
-      - name: Run screener for selected mode
+      - name: Run screener
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
-          GOOGLE_SHEET_NAME: hilegamilega
+          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
           SCREENER_UNIVERSE: NIFTY50
           TRADE_MODE: ${{ steps.mode_resolver.outputs.trade_mode }}
           MIN_TF_COUNT: "1"
