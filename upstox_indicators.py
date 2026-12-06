@@ -13,9 +13,9 @@ TF_MAP = {
     "10m": ("minutes", "10", 15),
     "15m": ("minutes", "15", 20),
     "30m": ("minutes", "30", 35),
+    "1h": ("minutes", "60", 60),
     "1d": ("days", "1", 120),
 }
-
 
 def _headers(token: str) -> dict:
     return {
