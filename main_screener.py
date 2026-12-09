@@ -390,13 +390,10 @@ def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
     except gspread.WorksheetNotFound:
         ws = spreadsheet.add_worksheet(title=tab_name, rows=1000, cols=max(20, len(SHEET_HEADERS)))
 
-    if len(ws.get_all_values()) == 0:
-        ws.append_row(SHEET_HEADERS, value_input_option="USER_ENTERED")
-
+    ws.clear()
     data_rows = [[r.get(col, "") for col in SHEET_HEADERS] for r in rows]
-    ws.append_rows(data_rows, value_input_option="USER_ENTERED")
-    print(f"[Google Sheets] Logged {len(data_rows)} row(s) to '{target}' -> '{tab_name}'.")
-
+    ws.update([SHEET_HEADERS] + data_rows, value_input_option="USER_ENTERED")
+    print(f"[Google Sheets] Overwrote '{target}' -> '{tab_name}' with {len(data_rows)} row(s).")
 
 def main():
     if not UPSTOX_ACCESS_TOKEN:
