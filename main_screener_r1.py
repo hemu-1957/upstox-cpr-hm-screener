@@ -270,7 +270,7 @@ def scan_symbol(symbol: str, key: str, token: str) -> tuple[int, bool, list[dict
     return max_tf_count, cpr["is_narrow"], rows
 
 
-def log_to_google_sheets(rows: list[dict], tab_name: str = "Intraday") -> None:
+def log_to_google_sheets(rows: list[dict], tab_name: str = "HilegaMilega") -> None:
     if not rows:
         print(f"[Google Sheets] No qualifying signals for tab '{tab_name}'.")
         return
