@@ -25,4 +25,4 @@ jobs:
           TRADE_MODE: nifty50
           SCREENER_UNIVERSE: NIFTY50
           MIN_TF_COUNT: "1"
-        run: python main_screener.py
+        run: python main_screener_r1.py
