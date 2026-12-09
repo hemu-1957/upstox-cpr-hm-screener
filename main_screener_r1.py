@@ -41,6 +41,7 @@ MODE_CONFIGS = {
             "1h": ("minutes", "60", 60),
             "1d": ("days", "1", 120),
         },
+    },
     "intraday": {
         "tab": "Intraday",
         "cpr": "daily",
