@@ -350,6 +350,162 @@ def scan_symbol(symbol: str, key: str, mode_cfg: dict, token: str) -> list[dict]
     return rows
 
 
+def _apply_sheet_styling(spreadsheet, ws, num_rows: int, num_cols: int) -> None:
+    """Freezes row 1, adds a filter, styles headers, and sets green/red conditional rules."""
+    sheet_id = ws.id
+    end_row = max(num_rows, 2)
+
+    requests_body = [
+        # 1. Freeze row 1
+        {
+            "updateSheetProperties": {
+                "fields": "gridProperties.frozenRowCount",
+                "properties": {
+                    "sheetId": sheet_id,
+                    "gridProperties": {"frozenRowCount": 1},
+                },
+            }
+        },
+        # 2. Set / refresh filter across the data table
+        {
+            "setBasicFilter": {
+                "filter": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "startRowIndex": 0,
+                        "endRowIndex": end_row,
+                        "startColumnIndex": 0,
+                        "endColumnIndex": num_cols,
+                    }
+                }
+            }
+        },
+        # 3. Style header row (dark navy fill, bold white text, centered)
+        {
+            "repeatCell": {
+                "range": {
+                    "sheetId": sheet_id,
+                    "startRowIndex": 0,
+                    "endRowIndex": 1,
+                    "startColumnIndex": 0,
+                    "endColumnIndex": num_cols,
+                },
+                "cell": {
+                    "userEnteredFormat": {
+                        "backgroundColor": {"red": 0.11, "green": 0.16, "blue": 0.29},
+                        "textFormat": {
+                            "foregroundColor": {"red": 1.0, "green": 1.0, "blue": 1.0},
+                            "bold": True,
+                            "fontSize": 10,
+                        },
+                        "horizontalAlignment": "CENTER",
+                        "verticalAlignment": "MIDDLE",
+                    }
+                },
+                "fields": "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment)",
+            }
+        },
+        # 4. Set row 1 height & auto-resize columns
+        {
+            "updateDimensionProperties": {
+                "range": {
+                    "sheetId": sheet_id,
+                    "dimension": "ROWS",
+                    "startIndex": 0,
+                    "endIndex": 1,
+                },
+                "properties": {"pixelSize": 32},
+                "fields": "pixelSize",
+            }
+        },
+        {
+            "autoResizeDimensions": {
+                "dimensions": {
+                    "sheetId": sheet_id,
+                    "dimension": "COLUMNS",
+                    "startIndex": 0,
+                    "endIndex": num_cols,
+                }
+            }
+        },
+        # 5. Clear old conditional format rules before adding fresh ones
+    ]
+
+    # Remove existing conditional format rules on this worksheet first so duplicates don't pile up
+    meta = spreadsheet.fetch_sheet_metadata({"includeGridData": False})
+    existing_rules_count = 0
+    for s in meta.get("sheets", []):
+        if s.get("properties", {}).get("sheetId") == sheet_id:
+            existing_rules_count = len(s.get("conditionalFormats", []))
+            break
+
+    for idx in reversed(range(existing_rules_count)):
+        requests_body.append(
+            {
+                "deleteConditionalFormatRule": {
+                    "sheetId": sheet_id,
+                    "index": idx,
+                }
+            }
+        )
+
+    data_range = {
+        "sheetId": sheet_id,
+        "startRowIndex": 1,
+        "endRowIndex": end_row,
+        "startColumnIndex": 0,
+        "endColumnIndex": num_cols,
+    }
+
+    # 6. Green row highlight when Signal (col E -> index 4) or Mandate (col L -> index 11) contains BULLISH / BUY
+    # Using custom formula across columns A:M (assuming 13 columns)
+    bull_formula = '=OR(ISNUMBER(SEARCH("BULLISH",$E2)),ISNUMBER(SEARCH("BUY",$L2)))'
+    bear_formula = '=OR(ISNUMBER(SEARCH("BEARISH",$E2)),ISNUMBER(SEARCH("SELL",$L2)))'
+
+    requests_body.extend(
+        [
+            {
+                "addConditionalFormatRule": {
+                    "rule": {
+                        "ranges": [data_range],
+                        "booleanRule": {
+                            "condition": {
+                                "type": "CUSTOM_FORMULA",
+                                "values": [{"userEnteredValue": bull_formula}],
+                            },
+                            "format": {
+                                "backgroundColor": {"red": 0.85, "green": 0.95, "blue": 0.88},
+                                "textFormat": {"foregroundColor": {"red": 0.06, "green": 0.42, "blue": 0.18}},
+                            },
+                        },
+                    },
+                    "index": 0,
+                }
+            },
+            {
+                "addConditionalFormatRule": {
+                    "rule": {
+                        "ranges": [data_range],
+                        "booleanRule": {
+                            "condition": {
+                                "type": "CUSTOM_FORMULA",
+                                "values": [{"userEnteredValue": bear_formula}],
+                            },
+                            "format": {
+                                "backgroundColor": {"red": 0.98, "green": 0.85, "blue": 0.85},
+                                "textFormat": {"foregroundColor": {"red": 0.62, "green": 0.10, "blue": 0.10}},
+                            },
+                        },
+                    },
+                    "index": 1,
+                }
+            },
+        ]
+    )
+
+    spreadsheet.batch_update({"requests": requests_body})
+
+
 def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
     if not rows:
         print(f"[Google Sheets] No qualifying signals for tab '{tab_name}'.")
@@ -367,7 +523,11 @@ def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
         print("[Google Sheets] ERROR: GCP_SERVICE_ACCOUNT_JSON is empty.")
         return
 
-    creds_dict = json.loads(creds_raw) if creds_raw.startswith("{") else json.load(open(creds_raw, "r", encoding="utf-8"))
+    creds_dict = (
+        json.loads(creds_raw)
+        if creds_raw.startswith("{")
+        else json.load(open(creds_raw, "r", encoding="utf-8"))
+    )
     scopes = [
         "https://www.googleapis.com/auth/spreadsheets",
         "https://www.googleapis.com/auth/drive",
@@ -388,13 +548,19 @@ def log_to_google_sheets(rows: list[dict], tab_name: str) -> None:
     try:
         ws = spreadsheet.worksheet(tab_name)
     except gspread.WorksheetNotFound:
-        ws = spreadsheet.add_worksheet(title=tab_name, rows=1000, cols=max(20, len(SHEET_HEADERS)))
+        ws = spreadsheet.add_worksheet(
+            title=tab_name, rows=1000, cols=max(20, len(SHEET_HEADERS))
+        )
 
     ws.clear()
     data_rows = [[r.get(col, "") for col in SHEET_HEADERS] for r in rows]
-    ws.update([SHEET_HEADERS] + data_rows, value_input_option="USER_ENTERED")
-    print(f"[Google Sheets] Overwrote '{target}' -> '{tab_name}' with {len(data_rows)} row(s).")
+    values = [SHEET_HEADERS] + data_rows
+    ws.update(values, value_input_option="USER_ENTERED")
 
+    _apply_sheet_styling(spreadsheet, ws, num_rows=len(values), num_cols=len(SHEET_HEADERS))
+    print(
+        f"[Google Sheets] Overwrote & styled '{target}' -> '{tab_name}' with {len(data_rows)} row(s)."
+    )
 def main():
     if not UPSTOX_ACCESS_TOKEN:
         raise ValueError("UPSTOX_ACCESS_TOKEN is missing.")
