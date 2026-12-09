@@ -31,7 +31,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 MODE_CONFIGS = {
     "nifty50": {
-        "tab": "Intraday",
+        "tab": "Nifty50",
         "cpr": "daily",
         "tf_map": {
             "5m": ("minutes", "5", 10),
