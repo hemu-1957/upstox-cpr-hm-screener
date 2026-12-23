@@ -13,18 +13,36 @@ on:
           - eod
           - weekend
           - all
-  schedule:
-    - cron: "15,45 4-8 * * 1-5"
-    - cron: "15 10 * * 1-5"
-    - cron: "30 4 * * 6"
 
 permissions:
   contents: read
 
 jobs:
-  run-all:
+  intraday-options:
+    name: ${{ matrix.name }}
+    if: inputs.group == 'intraday' || inputs.group == 'all' || !inputs.group
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 25
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Intraday Screener (FNO)
+            script: main_screener.py
+            trade_mode: intraday
+            universe: FNO
+            creds_type: gcp
+          - name: Options Screener (FNO)
+            script: main_screener.py
+            trade_mode: options
+            universe: FNO
+            creds_type: gcp
+          - name: NIFTY50 Intraday Screener (R1)
+            script: main_screener_r1.py
+            trade_mode: ""
+            universe: ""
+            creds_type: r1
 
     steps:
       - name: Checkout repository
@@ -36,117 +54,125 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install dependencies (once)
+      - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Resolve batch group
-        id: batch
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            GROUP="${{ inputs.group }}"
-          else
-            case "${{ github.event.schedule }}" in
-              "15 10 * * 1-5") GROUP="eod" ;;
-              "30 4 * * 6")    GROUP="weekend" ;;
-              *)               GROUP="intraday" ;;
-            esac
-          fi
-          echo "group=$GROUP" >> "$GITHUB_OUTPUT"
-          echo "Running batch: $GROUP"
-
-      - name: Run Intraday Screener (FNO)
-        if: steps.batch.outputs.group == 'intraday' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
+      - name: Run ${{ matrix.name }} (GCP)
+        if: matrix.creds_type == 'gcp'
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: intraday
-          SCREENER_UNIVERSE: FNO
+          TRADE_MODE: ${{ matrix.trade_mode }}
+          SCREENER_UNIVERSE: ${{ matrix.universe }}
           MIN_TF_COUNT: "1"
-        run: python main_screener.py
+        run: python ${{ matrix.script }}
 
-      - name: Run Options Screener (FNO)
-        if: steps.batch.outputs.group == 'intraday' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
-        env:
-          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: options
-          SCREENER_UNIVERSE: FNO
-          MIN_TF_COUNT: "1"
-        run: python main_screener.py
-
-      - name: Run NIFTY50 Intraday Screener (R1)
-        if: steps.batch.outputs.group == 'intraday' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
+      - name: Run ${{ matrix.name }} (R1)
+        if: matrix.creds_type == 'r1'
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
           GOOGLE_SHEET_NAME: hilegamilega
-        run: python main_screener_r1.py
+        run: python ${{ matrix.script }}
 
-      - name: Run BTST Screener (NIFTY500)
-        if: steps.batch.outputs.group == 'eod' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
+  eod:
+    name: ${{ matrix.name }}
+    if: inputs.group == 'eod' || inputs.group == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: BTST Screener (NIFTY500)
+            script: main_screener.py
+            trade_mode: btst
+            universe: NIFTY500
+            creds_type: gcp
+          - name: Swing Screener (NIFTY500)
+            script: main_screener.py
+            trade_mode: swing
+            universe: NIFTY500
+            creds_type: gcp
+          - name: NIFTY50 EOD Screener (R1)
+            script: main_screener_r1.py
+            trade_mode: ""
+            universe: ""
+            creds_type: r1
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run ${{ matrix.name }} (GCP)
+        if: matrix.creds_type == 'gcp'
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: btst
-          SCREENER_UNIVERSE: NIFTY500
+          TRADE_MODE: ${{ matrix.trade_mode }}
+          SCREENER_UNIVERSE: ${{ matrix.universe }}
           MIN_TF_COUNT: "1"
-        run: python main_screener.py
+        run: python ${{ matrix.script }}
 
-      - name: Run Swing Screener (NIFTY500)
-        if: steps.batch.outputs.group == 'eod' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
-        env:
-          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: swing
-          SCREENER_UNIVERSE: NIFTY500
-          MIN_TF_COUNT: "1"
-        run: python main_screener.py
-
-      - name: Run NIFTY50 EOD Screener (R1)
-        if: steps.batch.outputs.group == 'eod' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
+      - name: Run ${{ matrix.name }} (R1)
+        if: matrix.creds_type == 'r1'
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GOOGLE_SHEETS_CREDS: ${{ secrets.GOOGLE_SHEETS_CREDS }}
           GOOGLE_SHEET_NAME: hilegamilega
-        run: python main_screener_r1.py
+        run: python ${{ matrix.script }}
 
-      - name: Run LongTerm Screener (NIFTY500)
-        if: steps.batch.outputs.group == 'weekend' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
+  weekend:
+    name: ${{ matrix.name }}
+    if: inputs.group == 'weekend' || inputs.group == 'all'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: LongTerm Screener (NIFTY500)
+            trade_mode: longterm
+            universe: NIFTY500
+          - name: Positional Screener (NIFTY500)
+            trade_mode: positional
+            universe: NIFTY500
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run ${{ matrix.name }}
         env:
           UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
           GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
           GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: longterm
-          SCREENER_UNIVERSE: NIFTY500
-          MIN_TF_COUNT: "1"
-        run: python main_screener.py
-
-      - name: Run Positional Screener (NIFTY500)
-        if: steps.batch.outputs.group == 'weekend' || steps.batch.outputs.group == 'all'
-        continue-on-error: true
-        env:
-          UPSTOX_ACCESS_TOKEN: ${{ secrets.UPSTOX_ACCESS_TOKEN }}
-          GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
-          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
-          GOOGLE_SHEET_NAME: ${{ secrets.GOOGLE_SHEET_NAME }}
-          TRADE_MODE: positional
-          SCREENER_UNIVERSE: NIFTY500
+          TRADE_MODE: ${{ matrix.trade_mode }}
+          SCREENER_UNIVERSE: ${{ matrix.universe }}
           MIN_TF_COUNT: "1"
         run: python main_screener.py
